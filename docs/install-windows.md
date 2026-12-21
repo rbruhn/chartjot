@@ -124,7 +124,7 @@ php -v
 composer -V
 ```
 
-`php -v` should show 8.3 or newer.
+`php -v` should show 8.4.1 or newer.
 
 **Node.js** (used once during setup to build the pages):
 
@@ -173,16 +173,50 @@ Save with **Ctrl+O**, **Enter**, then exit with **Ctrl+X**.
 
 ## 4. Start the journal
 
-```bash
-cd ~/chartjot
-composer dev
-```
+This sets the journal up as two background services in Ubuntu: the web server,
+and the queue worker that handles CSV imports. You do it once. From then on the
+journal starts by itself whenever Ubuntu starts, with no command to run.
 
-Leave this window open while you trade; closing it stops the journal. To stop
-it yourself, press **Ctrl+C**.
+(If you already serve the journal with your own web server and queue worker,
+skip this step.)
+
+Paste this whole block into Ubuntu. It asks for your Linux password:
+
+```bash
+for job in "web serve --host=127.0.0.1 --port=8000" "queue queue:work --tries=1 --timeout=0"; do
+sudo tee /etc/systemd/system/chartjot-${job%% *}.service > /dev/null <<EOF
+[Unit]
+Description=Chart Jot ${job%% *}
+After=network.target
+
+[Service]
+User=$USER
+WorkingDirectory=$HOME/chartjot
+ExecStart=/bin/bash -lic 'exec php artisan ${job#* }'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+done && sudo systemctl daemon-reload && sudo systemctl enable --now chartjot-web chartjot-queue
+```
 
 Open **http://localhost:8000** in your browser (Edge, Chrome, …) on Windows.
 The first visit creates your journal.
+
+### If it doesn't open
+
+- **"System has not been booted with systemd":** your Ubuntu isn't set up to
+  run services. Follow Microsoft's
+  [Use systemd to manage Linux services with WSL](https://learn.microsoft.com/en-us/windows/wsl/systemd),
+  then paste the block again.
+- **Anything else:** see what the services say:
+
+  ```bash
+  systemctl status chartjot-web chartjot-queue
+  journalctl -u chartjot-web -n 50
+  ```
 
 ## 5. Get the journal ready for NinjaTrader
 
@@ -201,90 +235,69 @@ URL and the token into the AddOn's **Settings**.
 Your accounts appear in the journal on their first trade; see
 [Notes](addon.md#notes).
 
-## Start it automatically
+## 7. Start Ubuntu with Windows (optional)
 
-Windows can start the journal for you, with no window to keep open. This sets
-up a scheduled task that starts it when you sign in, and at 7:00 each morning
-in case the PC stayed on overnight.
+The journal runs while Ubuntu runs, and Windows shuts Ubuntu down shortly after
+you close its last window. Without this step, open Ubuntu each day and leave
+its window open. With it, Windows starts Ubuntu in the background when you sign
+in, and at 7:00 each morning in case it had stopped.
 
-First check that the journal starts by hand (step 4), then stop it with
-**Ctrl+C**. Right-click **Start** → **Terminal (Admin)** or **Windows
-PowerShell (Admin)**, and run:
+Right-click **Start** → **Terminal (Admin)** or **Windows PowerShell (Admin)**,
+and run:
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute "conhost.exe" -Argument '--headless wsl.exe --exec bash -lic "cd ~/chartjot && composer dev"'
+$action = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless wsl.exe --exec sleep infinity"
 $triggers = @(
     (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
     (New-ScheduledTaskTrigger -Daily -At 7:00am)
 )
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -WakeToRun
 Register-ScheduledTask -TaskName "Chart Jot" -Action $action -Trigger $triggers -Settings $settings -Force
+Start-ScheduledTask -TaskName "Chart Jot"
 ```
 
 - **Another time:** change `7:00am` and run the block again.
-- **More than one Linux distribution:** this uses the default one, marked `*`
+- **More than one Linux distribution:** this starts the default one, marked `*`
   by `wsl -l -v`. For another, put its name after `wsl.exe`, for example
   `wsl.exe -d Ubuntu --exec`.
 - **Sleep:** the task wakes a sleeping PC if Windows allows wake timers. It
   can't turn on a PC that's shut down, and you have to be signed in (a locked
   screen is fine).
-
-**Start it now**, without waiting for the morning. Give it a few seconds, then
-open http://localhost:8000:
-
-```powershell
-Start-ScheduledTask -TaskName "Chart Jot"
-```
-
-**Stop it.** This closes everything running in WSL, not only the journal:
-
-```powershell
-wsl --shutdown
-```
-
-**Turn it off for good:**
-
-```powershell
-Unregister-ScheduledTask -TaskName "Chart Jot"
-```
-
-While it's running this way, don't also run `composer dev` yourself: the second
-copy would open on another port, where the AddOn doesn't send. If the page
-doesn't open, stop it as above and run `composer dev` by hand to see the error.
+- **To undo it:** `Unregister-ScheduledTask -TaskName "Chart Jot"`.
 
 ## Every day
 
-**If you set it up to [start automatically](#start-it-automatically)**, there's
-nothing to start. Before you trade, check that http://localhost:8000 opens.
+- **If you did step 7:** nothing to start.
+- **If you didn't:** open Ubuntu and leave its window open. The journal starts
+  with it.
 
-**If you didn't set that up**, open Ubuntu and start it by hand:
-
-```bash
-cd ~/chartjot
-composer dev
-```
+Before you trade, check that http://localhost:8000 opens.
 
 If you submit a trade while the journal isn't running, the AddOn tries three
-times and then marks it **Failed**. Nothing is lost: start the journal and
+times and then marks it **Failed**. Nothing is lost: start Ubuntu and
 click **Retry** on the Chart Jot form.
 
 ## Updating
 
-Stop the journal (**Ctrl+C**, or `wsl --shutdown` in PowerShell if it [starts
-automatically](#start-it-automatically)), then in Ubuntu:
+In Ubuntu:
 
 ```bash
+sudo systemctl stop chartjot-web chartjot-queue
 cd ~/chartjot
 git pull
 composer install
 php artisan migrate --force
 npm install
 npm run build
+sudo systemctl start chartjot-web chartjot-queue
 ```
 
-Start it again with `composer dev`, or `Start-ScheduledTask -TaskName "Chart Jot"`
-in PowerShell. The AddOn is updated separately; see
+The AddOn is updated separately; see
 [Installing or updating](addon.md#installing-or-updating).
+
+**Used to start the journal with `composer dev`?** You don't need it any more.
+Stop it, then do step 4 once. If you had set up the "Chart Jot" scheduled task,
+do step 7 again too; it replaces the old one.
 
 ## Backing up
 
@@ -293,12 +306,21 @@ Your whole journal is in two places inside `~/chartjot`:
 - `database/database.sqlite`: trades, notes, accounts and settings
 - `storage/app/`: chart images and uploads
 
-Copy both somewhere safe. To open the folder in File Explorer:
+Stop the journal first, so the database isn't being written while you copy it:
+
+```bash
+sudo systemctl stop chartjot-web chartjot-queue
+```
+
+Then copy both somewhere safe. To open the folder in File Explorer:
 
 ```bash
 cd ~/chartjot
 explorer.exe .
 ```
 
-Stop the journal first, as for updating, so the database isn't being written while
-you copy it.
+Start the journal again when you're done:
+
+```bash
+sudo systemctl start chartjot-web chartjot-queue
+```
