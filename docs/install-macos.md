@@ -39,7 +39,7 @@ php -v
 composer -V
 ```
 
-`php -v` should show 8.3 or newer.
+`php -v` should show 8.4.1 or newer.
 
 **Node.js** (used once during setup to build the pages): download the **LTS**
 installer from [nodejs.org](https://nodejs.org/) and run it. Then check:
@@ -81,28 +81,67 @@ Save with **Ctrl+O**, **Enter**, then exit with **Ctrl+X**.
 
 ## 4. Start the journal
 
-The journal needs two things running: the web server and the queue worker
-(which handles CSV imports). Open two Terminal windows.
+This sets the journal up as two background services on the Mac: the web server,
+and the queue worker that handles CSV imports. You do it once. From then on the
+journal starts by itself each time you log in, and carries on when the Mac
+wakes from sleep.
 
-In the first:
-
-```bash
-cd ~/chartjot
-php artisan serve --host=0.0.0.0 --port=8000
-```
-
-In the second:
+In Terminal, paste this whole block:
 
 ```bash
-cd ~/chartjot
-php artisan queue:work
+mkdir -p ~/Library/LaunchAgents
+make_agent() {
+cat > ~/Library/LaunchAgents/com.chartjot.$1.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.chartjot.$1</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lic</string>
+    <string>exec php artisan $2</string>
+  </array>
+  <key>WorkingDirectory</key><string>$HOME/chartjot</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
+</dict>
+</plist>
+EOF
+}
+make_agent web "serve --host=0.0.0.0 --port=8000"
+make_agent queue "queue:work --tries=1 --timeout=0"
 ```
 
-Leave both open while you trade; closing them stops the journal. If macOS asks
-whether to accept incoming network connections for `php`, click **Allow**.
+Then start both:
+
+```bash
+for job in web queue; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chartjot.$job.plist; done
+```
+
+If macOS asks whether to accept incoming network connections for `php`, click
+**Allow**.
 
 Open **http://localhost:8000** in your Mac's browser and enter the password.
-The first visit creates your journal.
+The first visit creates your journal. If it doesn't open, look in
+`~/Library/Logs/chartjot-web.log`.
+
+### Stopping it
+
+This stops the journal until you start it again or next log in. To start it
+again, use the `launchctl bootstrap` line above:
+
+```bash
+for job in web queue; do launchctl bootout gui/$(id -u)/com.chartjot.$job; done
+```
+
+To stop it starting by itself, also delete the two files:
+
+```bash
+rm ~/Library/LaunchAgents/com.chartjot.web.plist ~/Library/LaunchAgents/com.chartjot.queue.plist
+```
 
 ## 5. Forward the journal into Windows
 
@@ -155,63 +194,15 @@ token into the AddOn's **Settings**.
 Your accounts appear in the journal on their first trade; see
 [Notes](addon.md#notes).
 
-## Start it automatically
+## Every day
 
-macOS can start the journal each time you log in and keep it running, with no
-Terminal windows to leave open. It also carries on by itself when the Mac wakes
-from sleep.
+The journal is already running once you've logged in to the Mac. Start the
+Windows virtual machine and NinjaTrader, and before you trade, check that
+http://localhost:8000 opens in Windows.
 
-First check that the journal starts by hand (step 4), then stop it with
-**Ctrl+C** in both windows. In Terminal, paste this whole block. It creates one
-startup file for the web server and one for the queue worker:
-
-```bash
-mkdir -p ~/Library/LaunchAgents
-make_agent() {
-cat > ~/Library/LaunchAgents/com.chartjot.$1.plist <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.chartjot.$1</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/zsh</string>
-    <string>-lic</string>
-    <string>exec php artisan $2</string>
-  </array>
-  <key>WorkingDirectory</key><string>$HOME/chartjot</string>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
-</dict>
-</plist>
-EOF
-}
-make_agent web "serve --host=0.0.0.0 --port=8000"
-make_agent queue "queue:work"
-```
-
-**Start it now.** From then on it starts at every login:
-
-```bash
-for job in web queue; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chartjot.$job.plist; done
-```
-
-If macOS asks whether to accept incoming network connections for `php`, click
-**Allow**. Then open http://localhost:8000.
-
-**Stop it** until you start it again or next log in:
-
-```bash
-for job in web queue; do launchctl bootout gui/$(id -u)/com.chartjot.$job; done
-```
-
-**Turn it off for good:** stop it, then delete the two files:
-
-```bash
-rm ~/Library/LaunchAgents/com.chartjot.web.plist ~/Library/LaunchAgents/com.chartjot.queue.plist
-```
+If you submit a trade while the journal isn't running, the AddOn tries three
+times and then marks it **Failed**. Nothing is lost: start the journal and
+click **Retry** on the Chart Jot form.
 
 **Wake the Mac each morning** (optional), here at 7:00 on weekdays:
 
@@ -223,25 +214,9 @@ A Mac that was shut down still needs you to log in before the journal starts.
 This replaces any repeating schedule you already have (`pmset -g sched` shows
 it); `sudo pmset repeat cancel` removes it.
 
-While it's running this way, don't also start it by hand as in step 4. If the
-page doesn't open, look in `~/Library/Logs/chartjot-web.log`. The Windows
-virtual machine and NinjaTrader still have to be started separately.
-
-## Every day
-
-**If you set it up to [start automatically](#start-it-automatically)**, there's
-nothing to start. Before you trade, check that http://localhost:8000 opens.
-
-**If you didn't set that up**, start it by hand in its two Terminal windows (step 4).
-
-If you submit a trade while the journal isn't running, the AddOn tries three
-times and then marks it **Failed**. Nothing is lost: start the journal and
-click **Retry** on the Chart Jot form.
-
 ## Updating
 
-Stop the journal (**Ctrl+C** in both windows, or as shown under [Start it
-automatically](#start-it-automatically)), then:
+[Stop the journal](#stopping-it), then:
 
 ```bash
 cd ~/chartjot
@@ -252,8 +227,12 @@ npm install
 npm run build
 ```
 
-Start it again the same way. The AddOn is updated separately; see
+Start it again with the `launchctl bootstrap` line from step 4. The AddOn is
+updated separately; see
 [Installing or updating](addon.md#installing-or-updating).
+
+**Used to start the journal in two Terminal windows?** You don't need them any
+more. Press **Ctrl+C** in both, then do step 4 once.
 
 ## Backing up
 
@@ -262,9 +241,11 @@ Your whole journal is in two places inside `~/chartjot`:
 - `database/database.sqlite`: trades, notes, accounts and settings
 - `storage/app/`: chart images and uploads
 
-Stop the journal first, then copy both somewhere safe. To open the folder in
-Finder:
+[Stop the journal](#stopping-it) first, then copy both somewhere safe. To open
+the folder in Finder:
 
 ```bash
 open ~/chartjot
 ```
+
+Start it again afterwards with the `launchctl bootstrap` line from step 4.
