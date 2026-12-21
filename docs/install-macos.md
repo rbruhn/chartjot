@@ -155,14 +155,6 @@ token into the AddOn's **Settings**.
 Your accounts appear in the journal on their first trade; see
 [Notes](addon.md#notes).
 
-## Every day
-
-Before you trade, start the journal in its two Terminal windows (step 4).
-
-If you submit a trade while the journal isn't running, the AddOn tries three
-times and then marks it **Failed**. Nothing is lost: start the journal and
-click **Retry** on the Chart Jot form.
-
 ## Start it automatically
 
 macOS can start the journal each time you log in and keep it running, with no
@@ -234,6 +226,17 @@ it); `sudo pmset repeat cancel` removes it.
 While it's running this way, don't also start it by hand as in step 4. If the
 page doesn't open, look in `~/Library/Logs/chartjot-web.log`. The Windows
 virtual machine and NinjaTrader still have to be started separately.
+
+## Every day
+
+**If you set it up to [start automatically](#start-it-automatically)**, there's
+nothing to start. Before you trade, check that http://localhost:8000 opens.
+
+**If you didn't set that up**, start it by hand in its two Terminal windows (step 4).
+
+If you submit a trade while the journal isn't running, the AddOn tries three
+times and then marks it **Failed**. Nothing is lost: start the journal and
+click **Retry** on the Chart Jot form.
 
 ## Updating
 

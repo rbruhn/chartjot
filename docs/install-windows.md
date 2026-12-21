@@ -201,19 +201,6 @@ URL and the token into the AddOn's **Settings**.
 Your accounts appear in the journal on their first trade; see
 [Notes](addon.md#notes).
 
-## Every day
-
-Before you trade, open Ubuntu and start the journal:
-
-```bash
-cd ~/chartjot
-composer dev
-```
-
-If you submit a trade while the journal isn't running, the AddOn tries three
-times and then marks it **Failed**. Nothing is lost: start the journal and
-click **Retry** on the Chart Jot form.
-
 ## Start it automatically
 
 Windows can start the journal for you, with no window to keep open. This sets
@@ -264,6 +251,22 @@ Unregister-ScheduledTask -TaskName "Chart Jot"
 While it's running this way, don't also run `composer dev` yourself: the second
 copy would open on another port, where the AddOn doesn't send. If the page
 doesn't open, stop it as above and run `composer dev` by hand to see the error.
+
+## Every day
+
+**If you set it up to [start automatically](#start-it-automatically)**, there's
+nothing to start. Before you trade, check that http://localhost:8000 opens.
+
+**If you didn't set that up**, open Ubuntu and start it by hand:
+
+```bash
+cd ~/chartjot
+composer dev
+```
+
+If you submit a trade while the journal isn't running, the AddOn tries three
+times and then marks it **Failed**. Nothing is lost: start the journal and
+click **Retry** on the Chart Jot form.
 
 ## Updating
 
