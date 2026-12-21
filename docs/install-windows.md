@@ -214,9 +214,61 @@ If you submit a trade while the journal isn't running, the AddOn tries three
 times and then marks it **Failed**. Nothing is lost: start the journal and
 click **Retry** on the Chart Jot form.
 
+## Start it automatically
+
+Windows can start the journal for you, with no window to keep open. This sets
+up a scheduled task that starts it when you sign in, and at 7:00 each morning
+in case the PC stayed on overnight.
+
+First check that the journal starts by hand (step 4), then stop it with
+**Ctrl+C**. Right-click **Start** → **Terminal (Admin)** or **Windows
+PowerShell (Admin)**, and run:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "conhost.exe" -Argument '--headless wsl.exe --exec bash -lic "cd ~/chartjot && composer dev"'
+$triggers = @(
+    (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
+    (New-ScheduledTaskTrigger -Daily -At 7:00am)
+)
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -WakeToRun
+Register-ScheduledTask -TaskName "Chart Jot" -Action $action -Trigger $triggers -Settings $settings -Force
+```
+
+- **Another time:** change `7:00am` and run the block again.
+- **More than one Linux distribution:** this uses the default one, marked `*`
+  by `wsl -l -v`. For another, put its name after `wsl.exe`, for example
+  `wsl.exe -d Ubuntu --exec`.
+- **Sleep:** the task wakes a sleeping PC if Windows allows wake timers. It
+  can't turn on a PC that's shut down, and you have to be signed in (a locked
+  screen is fine).
+
+**Start it now**, without waiting for the morning. Give it a few seconds, then
+open http://localhost:8000:
+
+```powershell
+Start-ScheduledTask -TaskName "Chart Jot"
+```
+
+**Stop it.** This closes everything running in WSL, not only the journal:
+
+```powershell
+wsl --shutdown
+```
+
+**Turn it off for good:**
+
+```powershell
+Unregister-ScheduledTask -TaskName "Chart Jot"
+```
+
+While it's running this way, don't also run `composer dev` yourself: the second
+copy would open on another port, where the AddOn doesn't send. If the page
+doesn't open, stop it as above and run `composer dev` by hand to see the error.
+
 ## Updating
 
-Stop the journal (**Ctrl+C**), then:
+Stop the journal (**Ctrl+C**, or `wsl --shutdown` in PowerShell if it [starts
+automatically](#start-it-automatically)), then in Ubuntu:
 
 ```bash
 cd ~/chartjot
@@ -227,7 +279,8 @@ npm install
 npm run build
 ```
 
-Start it again with `composer dev`. The AddOn is updated separately; see
+Start it again with `composer dev`, or `Start-ScheduledTask -TaskName "Chart Jot"`
+in PowerShell. The AddOn is updated separately; see
 [Installing or updating](addon.md#installing-or-updating).
 
 ## Backing up
@@ -244,5 +297,5 @@ cd ~/chartjot
 explorer.exe .
 ```
 
-Stop the journal first (**Ctrl+C**) so the database isn't being written while
+Stop the journal first, as for updating, so the database isn't being written while
 you copy it.
