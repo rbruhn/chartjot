@@ -163,9 +163,82 @@ If you submit a trade while the journal isn't running, the AddOn tries three
 times and then marks it **Failed**. Nothing is lost: start the journal and
 click **Retry** on the Chart Jot form.
 
+## Start it automatically
+
+macOS can start the journal each time you log in and keep it running, with no
+Terminal windows to leave open. It also carries on by itself when the Mac wakes
+from sleep.
+
+First check that the journal starts by hand (step 4), then stop it with
+**Ctrl+C** in both windows. In Terminal, paste this whole block. It creates one
+startup file for the web server and one for the queue worker:
+
+```bash
+mkdir -p ~/Library/LaunchAgents
+make_agent() {
+cat > ~/Library/LaunchAgents/com.chartjot.$1.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.chartjot.$1</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lic</string>
+    <string>exec php artisan $2</string>
+  </array>
+  <key>WorkingDirectory</key><string>$HOME/chartjot</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/chartjot-$1.log</string>
+</dict>
+</plist>
+EOF
+}
+make_agent web "serve --host=0.0.0.0 --port=8000"
+make_agent queue "queue:work"
+```
+
+**Start it now.** From then on it starts at every login:
+
+```bash
+for job in web queue; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chartjot.$job.plist; done
+```
+
+If macOS asks whether to accept incoming network connections for `php`, click
+**Allow**. Then open http://localhost:8000.
+
+**Stop it** until you start it again or next log in:
+
+```bash
+for job in web queue; do launchctl bootout gui/$(id -u)/com.chartjot.$job; done
+```
+
+**Turn it off for good:** stop it, then delete the two files:
+
+```bash
+rm ~/Library/LaunchAgents/com.chartjot.web.plist ~/Library/LaunchAgents/com.chartjot.queue.plist
+```
+
+**Wake the Mac each morning** (optional), here at 7:00 on weekdays:
+
+```bash
+sudo pmset repeat wakeorpoweron MTWRF 07:00:00
+```
+
+A Mac that was shut down still needs you to log in before the journal starts.
+This replaces any repeating schedule you already have (`pmset -g sched` shows
+it); `sudo pmset repeat cancel` removes it.
+
+While it's running this way, don't also start it by hand as in step 4. If the
+page doesn't open, look in `~/Library/Logs/chartjot-web.log`. The Windows
+virtual machine and NinjaTrader still have to be started separately.
+
 ## Updating
 
-Stop the journal (**Ctrl+C** in both windows), then:
+Stop the journal (**Ctrl+C** in both windows, or as shown under [Start it
+automatically](#start-it-automatically)), then:
 
 ```bash
 cd ~/chartjot
@@ -176,7 +249,7 @@ npm install
 npm run build
 ```
 
-Start it again as in step 4. The AddOn is updated separately; see
+Start it again the same way. The AddOn is updated separately; see
 [Installing or updating](addon.md#installing-or-updating).
 
 ## Backing up
