@@ -15,7 +15,7 @@ account to sign up for, and your trades stay on your machine.
 - **[macOS](docs/install-macos.md)**: the journal runs on the Mac, and
   NinjaTrader in a Windows virtual machine.
 
-The short version, if you already have PHP 8.3+, Composer and Node.js 22+:
+The short version, if you already have PHP 8.4.1+, Composer and Node.js 22+:
 
 ```bash
 git clone https://github.com/rbruhn/chartjot.git
@@ -24,7 +24,8 @@ composer setup
 composer dev
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. `composer dev` runs only while its window is open;
+the guides above set the journal up to start by itself.
 
 ## Guides
 
