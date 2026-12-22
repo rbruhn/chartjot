@@ -100,7 +100,7 @@ cat > ~/Library/LaunchAgents/com.chartjot.$1.plist <<EOF
   <array>
     <string>/bin/zsh</string>
     <string>-lic</string>
-    <string>exec php artisan $2</string>
+    <string>rm -f public/hot; exec php artisan $2</string>
   </array>
   <key>WorkingDirectory</key><string>$HOME/chartjot</string>
   <key>RunAtLoad</key><true/>
