@@ -192,7 +192,7 @@ After=network.target
 [Service]
 User=$USER
 WorkingDirectory=$HOME/chartjot
-ExecStart=/bin/bash -lic 'exec php artisan ${job#* }'
+ExecStart=/bin/bash -lic 'rm -f public/hot; exec php artisan ${job#* }'
 Restart=always
 RestartSec=5
 
@@ -205,17 +205,28 @@ done && sudo systemctl daemon-reload && sudo systemctl enable --now chartjot-web
 Open **http://localhost:8000** in your browser (Edge, Chrome, …) on Windows.
 The first visit creates your journal.
 
-### If it doesn't open
+### If something's wrong
 
 - **"System has not been booted with systemd":** your Ubuntu isn't set up to
   run services. Follow Microsoft's
   [Use systemd to manage Linux services with WSL](https://learn.microsoft.com/en-us/windows/wsl/systemd),
   then paste the block again.
+- **The page is plain text on a white background:** the journal is looking for
+  its styling in the wrong place, because `composer dev` left a file behind.
+  Close any window still running `composer dev`, run this, then press
+  **Ctrl+F5** in the browser:
+
+  ```bash
+  rm -f ~/chartjot/public/hot
+  ```
+
+  If it's still plain, run `npm run build` in `~/chartjot` and press
+  **Ctrl+F5** again.
 - **Anything else:** see what the services say:
 
   ```bash
   systemctl status chartjot-web chartjot-queue
-  journalctl -u chartjot-web -n 50
+  journalctl -u chartjot-web -u chartjot-queue -n 50
   ```
 
 ## 5. Get the journal ready for NinjaTrader
